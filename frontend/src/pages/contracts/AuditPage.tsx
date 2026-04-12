@@ -1,7 +1,6 @@
-import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Shield, CheckCircle, XCircle, Loader2, Filter } from 'lucide-react'
+import { ArrowLeft, Shield, Filter } from 'lucide-react'
 import { auditService } from '../../services/services'
 import { format } from 'date-fns'
 
@@ -22,8 +21,6 @@ const EVENT_TYPE_COLORS: Record<string, string> = {
 
 export function AuditPage() {
   const { id } = useParams<{ id: string }>()
-  const [isVerifying, setIsVerifying] = useState(false)
-  const [verifyResult, setVerifyResult] = useState<any>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['audit', id],
@@ -32,15 +29,6 @@ export function AuditPage() {
 
   const events = data?.data || []
 
-  async function handleVerify() {
-    setIsVerifying(true)
-    try {
-      const result = await auditService.verify(id!)
-      setVerifyResult(result)
-    } catch { setVerifyResult({ valid: false, message: 'Verification failed' }) }
-    finally { setIsVerifying(false) }
-  }
-
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <div className="flex items-center justify-between mb-6">
@@ -48,24 +36,7 @@ export function AuditPage() {
           <Link to={`/contracts/${id}`} className="flex items-center gap-1.5 font-sans text-sm text-text-secondary hover:text-text-primary"><ArrowLeft className="w-4 h-4" /></Link>
           <h1 className="font-serif text-2xl font-semibold text-text-primary">Audit Trail</h1>
         </div>
-        <button onClick={handleVerify} disabled={isVerifying} className="flex items-center gap-2 border border-border font-sans text-sm font-medium px-4 py-2 rounded hover:bg-bg text-text-primary disabled:opacity-60 transition-colors">
-          {isVerifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
-          Verify Integrity
-        </button>
       </div>
-
-      {verifyResult && (
-        <div className={`flex items-start gap-3 p-4 rounded-lg border mb-6 ${verifyResult.valid ? 'bg-resolved/5 border-resolved/30 text-resolved' : 'bg-conflict/5 border-conflict/30 text-conflict'}`}>
-          {verifyResult.valid ? <CheckCircle className="w-5 h-5 shrink-0 mt-0.5" /> : <XCircle className="w-5 h-5 shrink-0 mt-0.5" />}
-          <div>
-            <p className="font-sans text-sm font-semibold">{verifyResult.valid ? 'Audit chain verified' : 'Integrity failure detected'}</p>
-            <p className="font-sans text-xs mt-0.5">{verifyResult.message}</p>
-            {verifyResult.total_events && (
-              <p className="font-sans text-xs mt-1">{verifyResult.verified}/{verifyResult.total_events} records verified</p>
-            )}
-          </div>
-        </div>
-      )}
 
       {isLoading ? (
         <div className="space-y-2">{[1,2,3,4].map(i => <div key={i} className="h-16 bg-border/30 rounded-lg animate-pulse" />)}</div>

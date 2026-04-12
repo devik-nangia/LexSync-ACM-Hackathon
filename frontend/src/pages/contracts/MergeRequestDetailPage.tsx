@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Loader2, Check, ChevronDown, ChevronUp, XCircle } from 'lucide-react'
+import { ArrowLeft, Loader2, Sparkles, Check, ChevronDown, ChevronUp, XCircle } from 'lucide-react'
 import { diffWords } from 'diff'
-import { mergeRequestService, contractService } from '../../services/services'
+import { mergeRequestService, aiService, contractService } from '../../services/services'
 import { useUIStore } from '../../stores/uiStore'
 import { useConflictStore } from '../../stores/conflictStore'
 import { ClauseEditor } from '../../components/clause/ClauseEditor'
@@ -16,6 +16,7 @@ export function MergeRequestDetailPage() {
   const { resolveConflict } = useConflictStore()
   const qc = useQueryClient()
   const [expandedConflict, setExpandedConflict] = useState<string | null>(null)
+  const [loadingAI, setLoadingAI] = useState<string | null>(null)
   const [resolutions, setResolutions] = useState<Record<string, { type: string; content: string }>>({})
 
   const { data: mr, isLoading } = useQuery({
@@ -136,6 +137,17 @@ export function MergeRequestDetailPage() {
       content = conflict.versionA?.content || '<p></p>'
     }
     setResolutions(r => ({ ...r, [conflict.id]: { type, content } }))
+  }
+
+  async function handleGetAISuggestion(conflictId: string) {
+    setLoadingAI(conflictId)
+    try {
+      await aiService.conflictSuggestion(conflictId)
+      addToast({ type: 'success', message: 'AI suggestion ready' })
+      qc.invalidateQueries({ queryKey: ['merge-request', id, mrId] })
+    } catch {
+      addToast({ type: 'error', message: 'AI suggestion failed' })
+    } finally { setLoadingAI(null) }
   }
 
   async function handleResolve(conflictId: string) {
@@ -262,17 +274,28 @@ export function MergeRequestDetailPage() {
                     <div className="tiptap-content text-sm leading-relaxed">
                       {renderInlineDiff(
                         conflict.versionA?.content,
-                        conflict.versionB?.content,
-                        mr.fromBranch,
-                        mr.toBranch
+                        conflict.versionB?.content
                       )}
                     </div>
                   </div>
 
                   {conflict.status === 'open' && (
                     <>
+                      {/* AI Suggestion */}
+                      <button onClick={() => handleGetAISuggestion(conflict.id)} disabled={loadingAI === conflict.id} className="flex items-center gap-2 text-primary border border-primary/30 font-sans text-xs font-medium px-3 py-2 rounded hover:bg-primary/5 transition-colors">
+                        {loadingAI === conflict.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        Get AI Suggestion
+                      </button>
+
+                      {conflict.aiSuggestion && (
+                        <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg">
+                          <p className="font-sans text-xs font-semibold text-primary mb-2">AI Suggested Compromise</p>
+                          <div className="tiptap-content text-sm" dangerouslySetInnerHTML={{ __html: (() => { try { return JSON.parse(conflict.aiSuggestion).suggested_clause } catch { return conflict.aiSuggestion } })() }} />
+                        </div>
+                      )}
+
                       {/* Resolution options */}
-                      <div className="space-y-3">
+                      <div className="space-y-3 mt-4">
                         <p className="font-sans text-xs font-semibold text-text-secondary">Choose Resolution</p>
                         {[
                           { type: 'accept_a', label: `Accept ${mr.fromBranch} version` },

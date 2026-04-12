@@ -6,13 +6,6 @@ import { format } from 'date-fns'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
-const statusColors: Record<string, string> = {
-  upcoming: 'bg-primary/10 text-primary',
-  due_soon: 'bg-offline/10 text-offline',
-  overdue: 'bg-conflict/10 text-conflict',
-  completed: 'bg-resolved/10 text-resolved',
-}
-
 export function GlobalObligationsPage() {
   const { addToast } = useUIStore()
   const qc = useQueryClient()
@@ -57,29 +50,57 @@ export function GlobalObligationsPage() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-3">{[1,2,3].map(i => <div key={i} className="h-20 bg-border/30 rounded-lg animate-pulse" />)}</div>
+        <div className="border border-border rounded-lg bg-surface divide-y divide-border">
+          {[1,2,3].map(i => <div key={i} className="h-16 bg-border/20 animate-pulse" />)}
+        </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-surface border border-border rounded-lg py-16 text-center">
-          <Calendar className="w-8 h-8 text-text-muted mx-auto mb-3" />
-          <p className="font-sans text-text-secondary">No obligations found.</p>
+        <div className="border border-border border-dashed bg-surface/50 rounded-xl py-20 text-center">
+          <div className="w-12 h-12 bg-white border border-border shadow-sm rounded-full flex items-center justify-center mx-auto mb-4">
+            <Calendar className="w-5 h-5 text-text-muted" />
+          </div>
+          <p className="font-sans text-text-primary font-medium mb-1">No obligations found</p>
+          <p className="font-sans text-sm text-text-secondary">
+            {filter === 'all' ? 'You have no obligations tracked right now.' : `No obligations tracking for the "${filter.replace(/_/g, ' ')}" status.`}
+          </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filtered.map((obl: any) => (
-            <div key={obl.id} className="bg-surface border border-border rounded-lg px-5 py-4 flex items-start gap-4">
-              <button onClick={() => obl.status !== 'completed' && handleComplete(obl)} className={`w-5 h-5 rounded-full border-2 shrink-0 mt-0.5 flex items-center justify-center transition-colors ${obl.status === 'completed' ? 'bg-resolved border-resolved' : 'border-border hover:border-primary'}`}>
-                {obl.status === 'completed' && <Check className="w-3 h-3 text-white" />}
-              </button>
-              <div className="flex-1">
-                <p className={`font-sans text-sm font-medium ${obl.status === 'completed' ? 'line-through text-text-muted' : 'text-text-primary'}`}>{obl.description}</p>
-                <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-                  <span className={`font-sans text-xs px-2 py-0.5 rounded-full font-medium ${statusColors[obl.status] || ''}`}>{obl.status?.replace(/_/g, ' ')}</span>
-                  {obl.dueDate && <span className="flex items-center gap-1 font-sans text-xs text-text-muted"><Calendar className="w-3 h-3" />{format(new Date(obl.dueDate), 'MMM d, yyyy')}</span>}
-                  {obl.contract && <Link to={`/contracts/${obl.contract.id}`} className="font-sans text-xs text-primary hover:underline">· {obl.contract.title}</Link>}
+        <div className="bg-surface border border-border rounded-lg shadow-sm overflow-hidden">
+          <ul className="divide-y divide-border">
+            {filtered.map((obl: any) => (
+              <li key={obl.id} className="flex items-start gap-4 px-5 py-4 hover:bg-bg/50 transition-colors group">
+                <button
+                  onClick={() => obl.status !== 'completed' && handleComplete(obl)}
+                  disabled={obl.status === 'completed'}
+                  aria-label={obl.status === 'completed' ? "Completed" : "Mark as complete"}
+                  className={`mt-0.5 w-5 h-5 shrink-0 rounded-[4px] border flex items-center justify-center transition-all ${
+                    obl.status === 'completed'
+                      ? 'bg-primary border-primary text-white'
+                      : 'bg-white border-border text-transparent group-hover:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none'
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                </button>
+                <div className="flex-1 min-w-0">
+                  <p className={`font-sans text-sm leading-relaxed ${obl.status === 'completed' ? 'text-text-muted' : 'text-text-primary font-medium'}`}>
+                    {obl.description}
+                  </p>
+                  <div className="flex items-center gap-x-4 gap-y-2 mt-2 flex-wrap text-xs">
+                    {obl.dueDate && (
+                      <span className={`flex items-center gap-1.5 ${obl.status === 'completed' ? 'text-text-muted' : 'text-text-secondary'}`}>
+                        <Calendar className="w-3.5 h-3.5 text-text-muted" />
+                        {format(new Date(obl.dueDate), 'MMM d, yyyy')}
+                      </span>
+                    )}
+                    {obl.contract && (
+                      <span className="text-text-secondary truncate max-w-[300px]">
+                        Ref: <Link to={`/contracts/${obl.contract.id}`} className="font-medium text-text-primary hover:underline">{obl.contract.title}</Link>
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
