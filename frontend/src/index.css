@@ -1,0 +1,580 @@
+@import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@import "tailwindcss";
+
+/* ============================================================
+   Tailwind v4 Theme — all design tokens live here
+   ============================================================ */
+@theme {
+  /* Fonts */
+  --font-serif: 'Lora', Georgia, serif;
+  --font-sans: 'Inter', 'DM Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+  /* Colors */
+  --color-bg: #FAFAF8;
+  --color-surface: #FFFFFF;
+  --color-border: #E8E4DC;
+
+  --color-primary: #1A3A2A;
+  --color-primary-hover: #152e21;
+  --color-secondary: #C4A882;
+
+  --color-conflict: #C0392B;
+  --color-resolved: #2E7D52;
+  --color-offline: #D4820A;
+
+  --color-text-primary: #1C1C1A;
+  --color-text-secondary: #6B6860;
+  --color-text-muted: #A8A49C;
+
+  /* Radii */
+  --radius-DEFAULT: 4px;
+  --radius-lg: 8px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
+  --shadow-lg: 0 8px 24px rgba(0,0,0,0.10);
+
+  /* Custom text sizes */
+  --text-2xs: 0.625rem;
+  --text-2xs--line-height: 1rem;
+}
+
+/* ============================================================
+   Base resets
+   ============================================================ */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: 'Inter', 'DM Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* ============================================================
+   Landing page motion and atmosphere
+   ============================================================ */
+.landing-shell {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at top left, rgba(196, 168, 130, 0.22), transparent 28%),
+    radial-gradient(circle at 85% 14%, rgba(26, 58, 42, 0.1), transparent 22%),
+    linear-gradient(180deg, #fbfaf7 0%, #f3f0e7 48%, #fafaf8 100%);
+}
+
+.landing-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(26, 58, 42, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(26, 58, 42, 0.05) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.32), transparent 82%);
+  animation: landing-grid-pan 26s linear infinite;
+}
+
+.landing-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(36px);
+  opacity: 0.7;
+  will-change: transform;
+}
+
+.landing-orb-1 {
+  top: 4rem;
+  left: -6rem;
+  height: 18rem;
+  width: 18rem;
+  background: rgba(196, 168, 130, 0.32);
+  animation: landing-orb-drift-1 18s ease-in-out infinite;
+}
+
+.landing-orb-2 {
+  top: 12rem;
+  right: -3rem;
+  height: 22rem;
+  width: 22rem;
+  background: rgba(26, 58, 42, 0.14);
+  animation: landing-orb-drift-2 22s ease-in-out infinite;
+}
+
+.landing-orb-3 {
+  bottom: 8rem;
+  left: 20%;
+  height: 16rem;
+  width: 16rem;
+  background: rgba(196, 168, 130, 0.18);
+  animation: landing-orb-drift-3 16s ease-in-out infinite;
+}
+
+.landing-kinetic-text {
+  background-image: linear-gradient(110deg, var(--color-primary) 12%, var(--color-secondary) 48%, var(--color-primary) 82%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: landing-text-shift 8s ease-in-out infinite;
+}
+
+.landing-sheet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 18%, rgba(255, 255, 255, 0.52) 46%, transparent 72%);
+  transform: translateX(-120%);
+  animation: landing-sheet-sheen 11s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.landing-paper-lines {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.84)),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0,
+      transparent 35px,
+      rgba(26, 58, 42, 0.08) 35px,
+      rgba(26, 58, 42, 0.08) 36px
+    );
+  background-size: auto, 100% 36px;
+  background-position: 0 0, 0 0;
+  animation: landing-paper-drift 18s linear infinite;
+}
+
+.landing-marquee {
+  display: flex;
+  width: max-content;
+  gap: 1.1rem;
+  animation: landing-marquee-scroll 26s linear infinite;
+  will-change: transform;
+}
+
+.landing-marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.landing-marquee-item::before {
+  content: "";
+  display: inline-block;
+  height: 0.45rem;
+  width: 0.45rem;
+  border-radius: 9999px;
+  background: rgba(196, 168, 130, 0.9);
+  box-shadow: 0 0 0 6px rgba(196, 168, 130, 0.16);
+}
+
+/* ============================================================
+   Templates page motion and atmosphere
+   ============================================================ */
+.templates-shell {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 8% 10%, rgba(196, 168, 130, 0.18), transparent 24%),
+    radial-gradient(circle at 82% 12%, rgba(26, 58, 42, 0.1), transparent 22%),
+    linear-gradient(180deg, #fafaf8 0%, #f5f2ea 46%, #fafaf8 100%);
+}
+
+.templates-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(26, 58, 42, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(26, 58, 42, 0.04) 1px, transparent 1px);
+  background-size: 88px 88px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.36), transparent 86%);
+  animation: templates-grid-pan 28s linear infinite;
+}
+
+.templates-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(42px);
+  opacity: 0.7;
+  will-change: transform;
+}
+
+.templates-orb-1 {
+  top: 4rem;
+  right: -5rem;
+  width: 16rem;
+  height: 16rem;
+  background: rgba(196, 168, 130, 0.24);
+  animation: templates-orb-drift-1 18s ease-in-out infinite;
+}
+
+.templates-orb-2 {
+  bottom: 10rem;
+  left: -4rem;
+  width: 18rem;
+  height: 18rem;
+  background: rgba(26, 58, 42, 0.12);
+  animation: templates-orb-drift-2 22s ease-in-out infinite;
+}
+
+.template-hero-lines {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.12)),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0,
+      transparent 38px,
+      rgba(26, 58, 42, 0.08) 38px,
+      rgba(26, 58, 42, 0.08) 39px
+    );
+  background-size: auto, 100% 39px;
+  animation: template-paper-drift 20s linear infinite;
+}
+
+.template-sheet {
+  position: relative;
+  will-change: transform;
+}
+
+.template-sheet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, 0.48) 46%, transparent 72%);
+  transform: translateX(-120%);
+  animation: landing-sheet-sheen 11s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.template-sheet-lines {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.84)),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0,
+      transparent 34px,
+      rgba(26, 58, 42, 0.08) 34px,
+      rgba(26, 58, 42, 0.08) 35px
+    );
+  background-size: auto, 100% 35px;
+  animation: template-paper-drift 18s linear infinite;
+}
+
+/* ============================================================
+   Dashboard page motion and atmosphere
+   ============================================================ */
+.dashboard-shell {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 10% 12%, rgba(196, 168, 130, 0.14), transparent 24%),
+    radial-gradient(circle at 84% 14%, rgba(26, 58, 42, 0.08), transparent 20%),
+    linear-gradient(180deg, #fafaf8 0%, #f6f2ea 42%, #fafaf8 100%);
+}
+
+.dashboard-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(26, 58, 42, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(26, 58, 42, 0.04) 1px, transparent 1px);
+  background-size: 84px 84px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.28), transparent 86%);
+  animation: templates-grid-pan 30s linear infinite;
+}
+
+.dashboard-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(42px);
+  opacity: 0.65;
+  will-change: transform;
+}
+
+.dashboard-orb-1 {
+  top: 3rem;
+  left: -4rem;
+  width: 14rem;
+  height: 14rem;
+  background: rgba(196, 168, 130, 0.2);
+  animation: templates-orb-drift-2 20s ease-in-out infinite;
+}
+
+.dashboard-orb-2 {
+  top: 12rem;
+  right: -5rem;
+  width: 18rem;
+  height: 18rem;
+  background: rgba(26, 58, 42, 0.1);
+  animation: templates-orb-drift-1 18s ease-in-out infinite;
+}
+
+.dashboard-pulse-panel {
+  position: relative;
+  overflow: hidden;
+}
+
+.dashboard-pulse-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08)),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0,
+      transparent 44px,
+      rgba(26, 58, 42, 0.06) 44px,
+      rgba(26, 58, 42, 0.06) 45px
+    );
+  background-size: auto, 100% 45px;
+  animation: template-paper-drift 22s linear infinite;
+  pointer-events: none;
+}
+
+.dashboard-panel {
+  position: relative;
+}
+
+.dashboard-panel-lines {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.82)),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0,
+      transparent 36px,
+      rgba(26, 58, 42, 0.07) 36px,
+      rgba(26, 58, 42, 0.07) 37px
+    );
+  background-size: auto, 100% 37px;
+  animation: landing-paper-drift 18s linear infinite;
+}
+
+@keyframes templates-grid-pan {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 56px, 0);
+  }
+}
+
+@keyframes templates-orb-drift-1 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-28px, 18px, 0) scale(1.1);
+  }
+}
+
+@keyframes templates-orb-drift-2 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(34px, -18px, 0) scale(1.08);
+  }
+}
+
+@keyframes template-paper-drift {
+  0% {
+    background-position: 0 0, 0 0;
+  }
+  100% {
+    background-position: 0 0, 0 35px;
+  }
+}
+
+@keyframes landing-grid-pan {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 24px, 0);
+  }
+  100% {
+    transform: translate3d(0, 48px, 0);
+  }
+}
+
+@keyframes landing-orb-drift-1 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(40px, 24px, 0) scale(1.12);
+  }
+}
+
+@keyframes landing-orb-drift-2 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-32px, -22px, 0) scale(1.08);
+  }
+}
+
+@keyframes landing-orb-drift-3 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(20px, -18px, 0) scale(1.1);
+  }
+}
+
+@keyframes landing-text-shift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes landing-sheet-sheen {
+  0%, 100% {
+    transform: translateX(-120%);
+  }
+  45%, 55% {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes landing-paper-drift {
+  0% {
+    background-position: 0 0, 0 0;
+  }
+  100% {
+    background-position: 0 0, 0 36px;
+  }
+}
+
+@keyframes landing-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* ============================================================
+   Scrollbar
+   ============================================================ */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); }
+
+/* ============================================================
+   TipTap editor prose styles
+   ============================================================ */
+.tiptap-content {
+  font-family: 'Lora', Georgia, serif;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--color-text-primary);
+}
+.tiptap-content p { margin: 0.75em 0; }
+.tiptap-content p:first-child { margin-top: 0; }
+.tiptap-content p:last-child { margin-bottom: 0; }
+.tiptap-content strong { font-weight: 600; }
+.tiptap-content em { font-style: italic; }
+.tiptap-content ul, .tiptap-content ol { padding-left: 1.5em; margin: 0.5em 0; }
+.tiptap-content ul { list-style-type: disc; }
+.tiptap-content ol { list-style-type: decimal; }
+.tiptap-content ul ul { list-style-type: circle; }
+.tiptap-content ol ol { list-style-type: lower-alpha; }
+.tiptap-content ul li, .tiptap-content ol li { display: list-item; }
+.tiptap-content li { margin: 0.25em 0; }
+.tiptap-content li p { margin: 0; }
+.tiptap-content h1 { font-size: 1.5em; font-weight: 600; margin: 1em 0 0.5em; }
+.tiptap-content h2 { font-size: 1.25em; font-weight: 600; margin: 0.875em 0 0.45em; }
+.tiptap-content h3 { font-size: 1.1em; font-weight: 600; margin: 0.75em 0 0.4em; }
+.tiptap-content .is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--color-text-muted);
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
+.tiptap-content:focus { outline: none; }
+/* TipTap ProseMirror focus ring */
+.ProseMirror:focus { outline: none; }
+
+/* ============================================================
+   Diff viewer highlights
+   ============================================================ */
+.diff-added {
+  background-color: #D4EDDA;
+  border-radius: 2px;
+  padding: 0 2px;
+}
+.diff-removed {
+  background-color: #FFDCD9;
+  border-radius: 2px;
+  padding: 0 2px;
+  text-decoration: line-through;
+}
+
+/* ============================================================
+   Utility: hash / mono display
+   ============================================================ */
+.font-hash {
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 0.75em;
+  letter-spacing: -0.02em;
+}
+
+/* ============================================================
+   Smooth micro-transitions (respects reduced-motion)
+   ============================================================ */
+@media (prefers-reduced-motion: no-preference) {
+  * {
+    transition-property: color, background-color, border-color, opacity, box-shadow;
+    transition-duration: 150ms;
+    transition-timing-function: ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-grid,
+  .landing-orb,
+  .landing-kinetic-text,
+  .landing-sheet::after,
+  .landing-paper-lines,
+  .landing-marquee,
+  .templates-grid,
+  .templates-orb,
+  .template-hero-lines,
+  .template-sheet::after,
+  .template-sheet-lines,
+  .dashboard-grid,
+  .dashboard-orb,
+  .dashboard-pulse-panel::before,
+  .dashboard-panel-lines {
+    animation: none !important;
+  }
+}

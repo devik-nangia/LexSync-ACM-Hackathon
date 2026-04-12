@@ -113,6 +113,111 @@ syncRouter.post('/push', async (req: AuthRequest, res, next) => {
 
           results.push({ operation_id: op.id, status: 'synced', data: version });
 
+        } else if (op.operation_type === 'clause_delete') {
+          const payload = op.payload as { clause_id?: string };
+          const branchName = op.branch_name;
+          const resolvedClauseId = tempClauseIdMap.get(payload.clause_id || '') || payload.clause_id;
+
+          if (!resolvedClauseId || !branchName) {
+            results.push({ operation_id: op.id, status: 'failed', error: 'clause_delete missing clause_id or branch' });
+            continue;
+          }
+
+          const clause = await prisma.clause.findFirst({
+            where: { id: resolvedClauseId, contractId: op.contract_id },
+            select: { id: true, title: true },
+          });
+
+          if (!clause) {
+            results.push({ operation_id: op.id, status: 'synced', data: { message: 'Clause already removed' } });
+            continue;
+          }
+
+          const versionsOnBranch = await prisma.clauseVersion.findMany({
+            where: { clauseId: clause.id, branchName },
+            select: { id: true },
+          });
+
+          if (versionsOnBranch.length === 0) {
+            results.push({ operation_id: op.id, status: 'synced', data: { message: 'No version on branch' } });
+            continue;
+          }
+
+          const versionIds = versionsOnBranch.map((v) => v.id);
+          const totalVersionRows = await prisma.clauseVersion.count({ where: { clauseId: clause.id } });
+          const willRemoveAllVersions = versionIds.length === totalVersionRows;
+
+          if (willRemoveAllVersions) {
+            const [conflictCount, obligationCount, auditEventCount] = await prisma.$transaction([
+              prisma.conflict.count({ where: { clauseId: clause.id } }),
+              prisma.obligation.count({ where: { clauseId: clause.id } }),
+              prisma.auditEvent.count({ where: { clauseId: clause.id } }),
+            ]);
+
+            const blockers: string[] = [];
+            if (conflictCount > 0) blockers.push(`${conflictCount} conflict${conflictCount === 1 ? '' : 's'}`);
+            if (obligationCount > 0) blockers.push(`${obligationCount} obligation${obligationCount === 1 ? '' : 's'}`);
+            if (auditEventCount > 0) blockers.push(`${auditEventCount} audit entr${auditEventCount === 1 ? 'y' : 'ies'}`);
+
+            if (blockers.length > 0) {
+              results.push({
+                operation_id: op.id,
+                status: 'failed',
+                error: `Cannot fully delete clause while referenced by ${blockers.join(', ')}`,
+              });
+              continue;
+            }
+          }
+
+          await prisma.$transaction([
+            prisma.conflict.deleteMany({
+              where: {
+                OR: [{ versionAId: { in: versionIds } }, { versionBId: { in: versionIds } }],
+              },
+            }),
+            prisma.comment.deleteMany({
+              where: { clauseVersionId: { in: versionIds } },
+            }),
+            prisma.clauseVersion.deleteMany({
+              where: { clauseId: clause.id, branchName },
+            }),
+          ]);
+
+          const remainingVersions = await prisma.clauseVersion.count({
+            where: { clauseId: clause.id },
+          });
+
+          if (remainingVersions > 0) {
+            await createAuditEvent({
+              contractId: op.contract_id,
+              clauseId: clause.id,
+              actorId: req.user!.id,
+              eventType: 'clause_edit',
+              description: `Offline sync: removed clause "${clause.title}" from branch "${branchName}"`,
+              metadata: { clauseId: clause.id, branchName, isOfflineCommit: true },
+            });
+            results.push({
+              operation_id: op.id,
+              status: 'synced',
+              data: { removedFromBranchOnly: true, branchName },
+            });
+          } else {
+            await createAuditEvent({
+              contractId: op.contract_id,
+              clauseId: clause.id,
+              actorId: req.user!.id,
+              eventType: 'clause_edit',
+              description: `Offline sync: deleted clause "${clause.title}"`,
+              metadata: { clauseId: clause.id, isOfflineCommit: true },
+            });
+            await prisma.clause.delete({ where: { id: clause.id } });
+            results.push({
+              operation_id: op.id,
+              status: 'synced',
+              data: { removedFromBranchOnly: false },
+            });
+          }
+
         } else if (op.operation_type === 'clause_agree') {
           const payload = op.payload as any;
           const resolvedClauseId = tempClauseIdMap.get(payload.clause_id) || payload.clause_id;
