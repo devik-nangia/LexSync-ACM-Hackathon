@@ -1,13 +1,38 @@
-# LexSync Setup Guide
+# LexSync Setup Guide (Windows + macOS)
 
-This guide will walk you through setting up LexSync from scratch on your local machine. The project is divided into a frontend (React/Vite) and a backend (Node.js/Express/Prisma).
+This guide walks you through setting up LexSync locally. The project is split into:
+- `frontend/` (React + Vite)
+- `backend/` (Node.js/Express + Prisma)
 
 ## Prerequisites
 
-Before you begin, ensure you have the following installed on your machine:
-- **Node.js**: v18 or higher (v20+ recommended)
-- **PostgreSQL**: v14 or higher (Running locally or via Docker)
-- **Redis**: v6 or higher (Running locally or via Docker)
+Install these first:
+- **Node.js**: v18+ (v20+ recommended)
+- **PostgreSQL**: v14+
+- **Redis**: v6+
+
+You can run Postgres + Redis either:
+- natively (recommended if you already have them), or
+- via Docker (recommended for a clean, reproducible setup)
+
+### macOS (Homebrew)
+
+```bash
+brew update
+brew install node postgresql@16 redis
+
+# Start services
+brew services start postgresql@16
+brew services start redis
+```
+
+### Windows
+
+Install Node.js (LTS) from nodejs.org.
+
+For Postgres + Redis you can use either:
+- native installers (Postgres installer + Redis via WSL or a native Redis build), or
+- Docker Desktop
 
 ## Getting Started
 
@@ -33,6 +58,10 @@ Before you begin, ensure you have the following installed on your machine:
    ```bash
    cp .env.example .env
    ```
+   Windows PowerShell alternative:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
    **Important bindings to check in `.env`:**
    - `DATABASE_URL`: Ensure this points to your running PostgreSQL instance.
    - `REDIS_URL`: Ensure this points to your running Redis instance.
@@ -45,7 +74,40 @@ Before you begin, ensure you have the following installed on your machine:
    npx prisma migrate dev
    ```
 
-5. **Start the API Server:**
+5. **(Optional) Load Dummy Data (Demo Contract):**
+
+LexSync includes **built-in templates in code**, so you will see templates in the UI without any DB seeding.
+
+If you want a full demo contract (many clauses) in your local database for quicker testing:
+
+1) Start backend + frontend and register a user in the UI first.
+2) Then run the seed script from a second backend terminal:
+
+macOS/Linux:
+```bash
+cd backend
+SEED_USER_EMAIL="you@example.com" npm run seed:demo
+```
+
+Windows PowerShell:
+```powershell
+cd backend
+$env:SEED_USER_EMAIL="you@example.com"; npm run seed:demo
+```
+
+Optional (choose a specific built-in template):
+
+macOS/Linux:
+```bash
+SEED_USER_EMAIL="you@example.com" SEED_TEMPLATE_TITLE="Mutual Non-Disclosure Agreement (NDA)" npm run seed:demo
+```
+
+Windows PowerShell:
+```powershell
+$env:SEED_USER_EMAIL="you@example.com"; $env:SEED_TEMPLATE_TITLE="Mutual Non-Disclosure Agreement (NDA)"; npm run seed:demo
+```
+
+6. **Start the API Server:**
    ```bash
    npm run dev
    ```
