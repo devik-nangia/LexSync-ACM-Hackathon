@@ -3,6 +3,7 @@ import { api } from '../lib/axios'
 import { useSyncStore, registerSyncTrigger } from '../stores/syncStore'
 import { useOfflineQueueStore } from '../stores/offlineQueueStore'
 import { useConflictStore } from '../stores/conflictStore'
+import { useAuthStore } from '../stores/authStore'
 import { queryClient } from '../lib/queryClient'
 
 class SyncManager {
@@ -149,6 +150,8 @@ class SyncManager {
 
         this.backoffMs = 1000
 
+        await this.reconcileSavedBranchesWithServer(pending)
+
         await this.pullChanges()
 
         const remaining = await db.offline_queue.where('status').anyOf(['pending']).count()
@@ -218,6 +221,32 @@ class SyncManager {
       }
     } finally {
       useSyncStore.getState().setIsSyncing(false)
+    }
+  }
+
+  /** After a successful push, align ContractParty.branchName with localStorage (offline branch never hit POST /branch). */
+  private async reconcileSavedBranchesWithServer(ops: { contract_id: string }[]) {
+    const userId = useAuthStore.getState().user?.id
+    if (!userId || typeof window === 'undefined') return
+
+    const ids = [...new Set(ops.map((o) => o.contract_id).filter(Boolean))]
+    for (const contractId of ids) {
+      const saved = window.localStorage.getItem(`lexsync_active_branch_${contractId}`)?.trim()
+      if (!saved) continue
+
+      try {
+        const res = await api.get(`/contracts/${contractId}`)
+        const contract = res.data?.data
+        const party = contract?.parties?.find(
+          (p: { userId?: string; user_id?: string }) => p.userId === userId || p.user_id === userId
+        )
+        const serverBranch = String(party?.branchName || party?.branch_name || '').trim()
+        if (!serverBranch || serverBranch === saved) continue
+
+        await api.post(`/contracts/${contractId}/branch`, { new_branch: saved })
+      } catch {
+        /* non-fatal */
+      }
     }
   }
 

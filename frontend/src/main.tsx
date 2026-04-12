@@ -1,9 +1,9 @@
+import './index.css'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from './lib/queryClient'
 import App from './App'
-import './index.css'
 
 // PWA support: only register in production builds (preview/Vercel).
 // Vite dev serves source modules (e.g. /src/main.tsx) which are not stable for offline caching.

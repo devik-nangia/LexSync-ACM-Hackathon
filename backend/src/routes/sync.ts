@@ -5,6 +5,7 @@ import { createError } from '../middleware/errorHandler';
 import { SyncPushSchema } from '../types/schemas';
 import { hashClauseContent } from '../utils/hash';
 import { createAuditEvent } from '../services/auditService';
+import { cloneBranchSnapshot } from '../services/branchSnapshot';
 
 export const syncRouter = Router();
 syncRouter.use(authenticate);
@@ -16,6 +17,35 @@ syncRouter.post('/push', async (req: AuthRequest, res, next) => {
     const results: any[] = [];
     const collisions: any[] = [];
     const tempClauseIdMap = new Map<string, string>();
+
+    // New branch + offline clause_create: seed heads from the party's server branch (same as
+    // online branch switch). If we did this before clause_version_create-only batches, cloned
+    // version ids would not match offline base_version_id and would false-trigger collisions.
+    const createBranchKeys = new Set<string>();
+    for (const op of body.operations) {
+      const b = (op.branch_name || '').trim();
+      if (op.operation_type === 'clause_create' && op.contract_id && b) {
+        createBranchKeys.add(`${op.contract_id}::${b}`);
+      }
+    }
+
+    for (const key of createBranchKeys) {
+      const [contractId, targetBranch] = key.split('::') as [string, string];
+      if (!contractId || !targetBranch) continue;
+
+      const myParty = await prisma.contractParty.findFirst({
+        where: { contractId, userId: req.user!.id, status: 'active' },
+      });
+      const sourceBranch = myParty?.branchName?.trim();
+      if (!sourceBranch || targetBranch === sourceBranch) continue;
+
+      const existing = await prisma.clauseVersion.count({
+        where: { clause: { contractId }, branchName: targetBranch },
+      });
+      if (existing === 0) {
+        await cloneBranchSnapshot(contractId, sourceBranch, targetBranch, req.user!.id);
+      }
+    }
 
     for (const op of body.operations) {
       try {

@@ -610,6 +610,9 @@ async function getPendingOfflineClauses(contractId: string, activeBranch?: strin
     }))
 }
 
+/** Real impl assigned after `contractService` exists (avoids const TDZ / init-order crashes). */
+let refreshContractQueryCache = async (_contractId: string) => {}
+
 export const clauseService = {
   /** Get all clauses for a contract */
   async list(contractId: string) {
@@ -650,6 +653,8 @@ export const clauseService = {
         created_at: new Date().toISOString(),
       })
       rememberContractBranch(contractId, data.branch_name)
+
+      await refreshContractQueryCache(contractId)
 
       return {
         id: offlineClauseId,
@@ -708,6 +713,7 @@ export const clauseService = {
         created_at: new Date().toISOString(),
       })
       rememberContractBranch(contractId, data.branch_name)
+      await refreshContractQueryCache(contractId)
       return { offline: true, is_offline_commit: isOffline, queuedOperationId: operationId }
     }
   },
@@ -792,6 +798,7 @@ export const clauseService = {
 
     if (pendingCreate) {
       await removeQueuedOpsForOfflineOnlyClause(contractId, clauseId)
+      await refreshContractQueryCache(contractId)
       return { removedFromBranchOnly: false, cancelledOffline: true }
     }
 
@@ -808,6 +815,7 @@ export const clauseService = {
         created_at: new Date().toISOString(),
       })
       rememberContractBranch(contractId, branchName)
+      await refreshContractQueryCache(contractId)
       return { removedFromBranchOnly: true, offline: true }
     }
 
@@ -901,6 +909,15 @@ export const contractService = {
     })
     return res.data
   },
+}
+
+refreshContractQueryCache = async (contractId: string) => {
+  try {
+    const next = await contractService.get(contractId)
+    queryClient.setQueryData(['contract', contractId], next)
+  } catch {
+    /* keep existing cache */
+  }
 }
 
 export const diffService = {

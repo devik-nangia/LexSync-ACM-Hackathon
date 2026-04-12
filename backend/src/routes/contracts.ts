@@ -10,60 +10,10 @@ import {
 import { hashContract } from '../utils/hash';
 import { createAuditEvent } from '../services/auditService';
 import { getBuiltinTemplateById, getTemplateClausesByTitle } from '../lib/templateData';
+import { cloneBranchSnapshot } from '../services/branchSnapshot';
 
 export const contractRouter = Router();
 contractRouter.use(authenticate);
-
-/**
- * Copy the latest head from sourceBranch onto targetBranch for every clause — but only when
- * targetBranch has no versions yet (brand-new branch). This seeds a new branch without
- * merging clause heads every time you switch branches (which would copy feature-only clauses
- * onto main and make deletes look like they “hit every branch”).
- */
-async function cloneBranchSnapshot(
-  contractId: string,
-  sourceBranch: string,
-  targetBranch: string,
-  authorId: string
-) {
-  if (sourceBranch === targetBranch) return;
-
-  const targetVersionCount = await prisma.clauseVersion.count({
-    where: { clause: { contractId }, branchName: targetBranch },
-  });
-  if (targetVersionCount > 0) return;
-
-  // Latest version per clause (avoid relying on distinct + orderBy semantics across DBs)
-  const rowsOnSource = await prisma.clauseVersion.findMany({
-    where: { clause: { contractId }, branchName: sourceBranch },
-    orderBy: [{ clauseId: 'asc' }, { versionNumber: 'desc' }],
-  });
-  const seenClause = new Set<string>();
-  const sourceVersions = rowsOnSource.filter((v) => {
-    if (seenClause.has(v.clauseId)) return false;
-    seenClause.add(v.clauseId);
-    return true;
-  });
-
-  if (sourceVersions.length === 0) return;
-
-  await prisma.$transaction(
-    sourceVersions.map((version) =>
-      prisma.clauseVersion.create({
-        data: {
-          clauseId: version.clauseId,
-          branchName: targetBranch,
-          versionNumber: 1,
-          content: version.content,
-          contentHash: version.contentHash,
-          authorId,
-          intentTag: version.intentTag,
-          intentNote: `Branched from ${sourceBranch}`,
-        },
-      })
-    )
-  );
-}
 
 // GET /contracts
 contractRouter.get('/', async (req: AuthRequest, res, next) => {

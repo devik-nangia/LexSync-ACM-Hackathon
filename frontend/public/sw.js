@@ -7,7 +7,7 @@
 //
 // This is intentionally minimal to complement LexSync's IndexedDB-first offline sync.
 
-const CACHE_NAME = 'lexsync-shell-v1';
+const CACHE_NAME = 'lexsync-shell-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -63,7 +63,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets: cache-first, with a network fallback that always returns a Response.
+  // Hashed Vite assets: network-first so new deploys always pick up fresh JS/CSS (cache-first
+  // + empty 504 fallback was serving blank stylesheets when fetch failed briefly).
+  const isViteHashedAsset = /\/assets\/[^/]+\.(css|js)$/.test(url.pathname);
+  if (isViteHashedAsset) {
+    event.respondWith(
+      (async () => {
+        try {
+          const res = await fetch(req);
+          if (res && res.ok && res.type === 'basic') {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(req, res.clone());
+          }
+          return res;
+        } catch {
+          const cached = await caches.match(req);
+          if (cached) return cached;
+          return Response.error();
+        }
+      })()
+    );
+    return;
+  }
+
+  // Other static files: cache-first.
   event.respondWith(
     (async () => {
       const cached = await caches.match(req);
@@ -78,7 +101,9 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       } catch {
-        return new Response('', { status: 504 });
+        const again = await caches.match(req);
+        if (again) return again;
+        return Response.error();
       }
     })()
   );
