@@ -46,7 +46,9 @@ export function ContractWorkspacePage() {
   const [branchNamesFromDexieQueue, setBranchNamesFromDexieQueue] = useState<string[]>([])
 
   const { data: contract, isLoading, isError, error } = useQuery({
-    queryKey: ['contract', id],
+    // Branch-aware cache: prevents offline create/delete from appearing on other branches
+    // (each branch gets its own derived snapshot while offline).
+    queryKey: ['contract', id, activeBranch || ''],
     queryFn: () => contractService.get(id!),
     enabled: !!id,
   })
@@ -188,6 +190,8 @@ export function ContractWorkspacePage() {
       if (isOnline) addToast({ type: 'error', message: err.response?.data?.error || 'Failed to switch branch on backend' })
     } finally {
       qc.invalidateQueries({ queryKey: ['contract', id] })
+      qc.invalidateQueries({ queryKey: ['contract', id, newBranch] })
+      qc.refetchQueries({ queryKey: ['contract', id, newBranch] })
     }
   }
 
@@ -212,6 +216,7 @@ export function ContractWorkspacePage() {
       setIntentTag(null)
       setIntentNote('')
       qc.invalidateQueries({ queryKey: ['contract', id] })
+      qc.invalidateQueries({ queryKey: ['contract', id, activeBranch || ''] })
       if (result && 'offline' in result && result.offline && result.queuedOperationId) {
         qc.setQueryData(['versions', activeClauseId, activeBranch], (old: unknown) => {
           const list = Array.isArray(old) ? old : []
@@ -251,6 +256,7 @@ export function ContractWorkspacePage() {
       setShowAddClause(false)
       setIntentTag(null)
       qc.invalidateQueries({ queryKey: ['contract', id] })
+      qc.invalidateQueries({ queryKey: ['contract', id, activeBranch || ''] })
       addToast({ type: 'success', message: 'Clause added' })
     } catch (err: any) {
       addToast({ type: 'error', message: err.response?.data?.error || 'Failed to add clause' })
@@ -278,6 +284,7 @@ export function ContractWorkspacePage() {
         )
       )
       qc.invalidateQueries({ queryKey: ['contract', id] })
+      qc.invalidateQueries({ queryKey: ['contract', id, activeBranch || ''] })
     } catch (err: any) {
       addToast({ type: 'error', message: err.response?.data?.error || 'Failed to reorder clauses' })
     }
@@ -355,6 +362,7 @@ export function ContractWorkspacePage() {
       }
 
       qc.invalidateQueries({ queryKey: ['contract', id] })
+      qc.invalidateQueries({ queryKey: ['contract', id, activeBranch || ''] })
       const msg = (result as any)?.cancelledOffline
         ? 'Draft clause discarded'
         : (result as any)?.offline
@@ -393,6 +401,8 @@ export function ContractWorkspacePage() {
       }
     } finally {
       qc.invalidateQueries({ queryKey: ['contract', id] })
+      qc.invalidateQueries({ queryKey: ['contract', id, newBranch] })
+      qc.refetchQueries({ queryKey: ['contract', id, newBranch] })
       if (activeClauseId) {
         qc.refetchQueries({ queryKey: ['versions', activeClauseId, newBranch] })
       }
@@ -405,6 +415,7 @@ export function ContractWorkspacePage() {
       await clauseService.agree(id!, activeClauseId)
       addToast({ type: 'success', message: 'You have agreed to this clause' })
       qc.invalidateQueries({ queryKey: ['contract', id] })
+      qc.invalidateQueries({ queryKey: ['contract', id, activeBranch || ''] })
     } catch (err: any) {
       addToast({ type: 'error', message: err.response?.data?.error || 'Failed to agree' })
     }
@@ -416,6 +427,7 @@ export function ContractWorkspacePage() {
       await clauseService.restoreVersion(id!, activeClauseId, versionId)
       addToast({ type: 'success', message: 'Version restored' })
       qc.invalidateQueries({ queryKey: ['contract', id] })
+      qc.invalidateQueries({ queryKey: ['contract', id, activeBranch || ''] })
       qc.invalidateQueries({ queryKey: ['versions', activeClauseId] })
     } catch (err: any) {
       addToast({ type: 'error', message: 'Failed to restore version' })

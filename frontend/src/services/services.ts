@@ -74,7 +74,13 @@ async function cacheClausesLocally(contractId: string, clauses: any[]) {
 }
 
 async function getQueuedOperationMetadata(contractId: string, clauseId?: string) {
-  const contractSnapshot = queryClient.getQueryData<any>(['contract', contractId])
+  const savedBranch =
+    typeof window !== 'undefined'
+      ? window.localStorage.getItem(`lexsync_active_branch_${contractId}`)?.trim() || ''
+      : ''
+  const contractSnapshot =
+    queryClient.getQueryData<any>(['contract', contractId, savedBranch]) ||
+    queryClient.getQueryData<any>(['contract', contractId])
   const contractFromList = getContractsListFromCache().find((contract: any) => contract.id === contractId)
   const cachedContract = await db.contracts_cache.get(contractId)
 
@@ -210,7 +216,10 @@ function pickPreferredVersion(
 
 async function loadLocalBranchVersions(contractId: string, branches: string[]) {
   const relevantBranches = new Set(branches.filter(Boolean))
-  const contractSnapshot = queryClient.getQueryData<any>(['contract', contractId])
+  const contractSnapshot =
+    branches
+      .map((branch) => queryClient.getQueryData<any>(['contract', contractId, branch]))
+      .find(Boolean) || queryClient.getQueryData<any>(['contract', contractId])
   const clauseMap = new Map<string, any>()
   const latestByBranch = new Map<string, LocalClauseVersion>()
 
@@ -475,6 +484,13 @@ async function getContractFromLocalStores(contractId: string): Promise<any | nul
   for (const row of [...rows].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0))) {
     const allVers = await db.versions_cache.where('clauseId').equals(row.id).toArray()
     const branchVers = savedBranch ? allVers.filter((v) => v.branchName === savedBranch) : allVers
+
+    // Mirror backend behavior: a clause is only visible on a branch if that branch has versions.
+    // Avoid showing placeholder clauses on unrelated branches while offline.
+    if (savedBranch && branchVers.length === 0) {
+      continue
+    }
+
     const sorted = [...branchVers].sort((a, b) => (a.versionNumber ?? 0) - (b.versionNumber ?? 0))
     const latest = sorted[sorted.length - 1]
     clauses.push({
@@ -568,11 +584,13 @@ async function removeQueuedOpsForOfflineOnlyClause(contractId: string, clauseId:
 }
 
 async function getPendingOfflineClauses(contractId: string, activeBranch?: string, remoteClauses: any[] = []) {
+  const branchNorm = (activeBranch || '').trim()
+  if (!branchNorm) return []
   const pendingCreates = await db.offline_queue
     .filter((op: any) =>
       op.operation_type === 'clause_create' &&
       op.contract_id === contractId &&
-      (!activeBranch || op.branch_name === activeBranch) &&
+      String(op.branch_name || '').trim() === branchNorm &&
       ['pending', 'failed', 'syncing'].includes(op.status)
     )
     .toArray()
@@ -839,10 +857,6 @@ export const contractService = {
       await cacheClausesLocally(id, pureServerData.clauses || [])
       return await finalizeContractWithOfflineQueue(id, pureServerData)
     } catch (err) {
-      const stale = queryClient.getQueryData<any>(['contract', id])
-      if (stale?.id === id) {
-        return await finalizeContractWithOfflineQueue(id, stale)
-      }
       const local = await getContractFromLocalStores(id)
       if (local) {
         return await finalizeContractWithOfflineQueue(id, local)
@@ -916,8 +930,27 @@ export const contractService = {
 
 refreshContractQueryCache = async (contractId: string) => {
   try {
+    const { isOnline } = useSyncStore.getState()
+
+    const savedBranch =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem(`lexsync_active_branch_${contractId}`)?.trim() || ''
+        : ''
+
+    // When offline, NEVER derive the next snapshot from the in-memory query cache,
+    // because that cache is branch-filtered and will make offline create/delete look global.
+    if (!isOnline) {
+      const local = await getContractFromLocalStores(contractId)
+      if (!local) return
+      const next = await finalizeContractWithOfflineQueue(contractId, local)
+      queryClient.setQueryData(['contract', contractId], next)
+      queryClient.setQueryData(['contract', contractId, savedBranch], next)
+      return
+    }
+
     const next = await contractService.get(contractId)
     queryClient.setQueryData(['contract', contractId], next)
+    queryClient.setQueryData(['contract', contractId, savedBranch], next)
   } catch {
     /* keep existing cache */
   }
