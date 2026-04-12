@@ -1,0 +1,348 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  lawyer
+  client
+  company
+  compliance
+  admin
+}
+
+enum ContractStatus {
+  draft
+  in_negotiation
+  pending_signature
+  signed
+  archived
+}
+
+enum PartyRoleInContract {
+  moderator
+  editor
+}
+
+enum PartyStatus {
+  pending
+  active
+  removed
+}
+
+enum ClauseStatus {
+  untouched
+  in_progress
+  conflict
+  agreed
+}
+
+enum IntentTag {
+  risk_reduction
+  regulatory
+  client_request
+  ambiguity_fix
+  commercial
+  other
+}
+
+enum MergeRequestStatus {
+  open
+  under_review
+  approved
+  rejected
+  merged
+}
+
+enum ResolutionType {
+  accept_a
+  accept_b
+  ai_suggestion
+  custom
+  unresolved
+}
+
+enum ConflictStatus {
+  open
+  resolved
+}
+
+enum AuditEventType {
+  clause_edit
+  clause_agree
+  conflict_open
+  conflict_resolve
+  merge_submit
+  merge_approve
+  merge_reject
+  contract_sign
+  party_invite
+  party_join
+  version_restore
+  export
+  import
+}
+
+enum ObligationStatus {
+  upcoming
+  due_soon
+  overdue
+  completed
+}
+
+enum TemplateCategory {
+  nda
+  employment
+  vendor
+  investment
+  freelance
+  other
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  fullName     String   @map("full_name")
+  role         UserRole
+  avatarUrl    String?  @map("avatar_url")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  lastSeenAt   DateTime? @map("last_seen_at")
+
+  // Relations
+  createdContracts   Contract[]       @relation("ContractCreator")
+  contractParties    ContractParty[]
+  clauseVersions     ClauseVersion[]
+  mergeRequests      MergeRequest[]   @relation("MergeRequestSubmitter")
+  resolvedConflicts  Conflict[]       @relation("ConflictResolver")
+  auditEvents        AuditEvent[]
+  obligations        Obligation[]     @relation("ObligationParty")
+  completedObligations Obligation[]   @relation("ObligationCompleter")
+  templates          Template[]
+  comments           Comment[]
+  refreshTokens      RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model Template {
+  id          String           @id @default(uuid())
+  title       String
+  category    TemplateCategory
+  createdBy   String           @map("created_by")
+  isPublic    Boolean          @default(false) @map("is_public")
+  clauseCount Int              @default(0) @map("clause_count")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  creator   User       @relation(fields: [createdBy], references: [id])
+  contracts Contract[]
+
+  @@map("templates")
+}
+
+model Contract {
+  id            String         @id @default(uuid())
+  title         String
+  description   String?
+  status        ContractStatus @default(draft)
+  createdBy     String         @map("created_by")
+  templateId    String?        @map("template_id")
+  signedAt      DateTime?      @map("signed_at")
+  integrityHash String?        @map("integrity_hash")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  creator        User            @relation("ContractCreator", fields: [createdBy], references: [id])
+  template       Template?       @relation(fields: [templateId], references: [id])
+  parties        ContractParty[]
+  clauses        Clause[]
+  mergeRequests  MergeRequest[]
+  auditEvents    AuditEvent[]
+  obligations    Obligation[]
+
+  @@map("contracts")
+}
+
+model ContractParty {
+  id             String              @id @default(uuid())
+  contractId     String              @map("contract_id")
+  userId         String              @map("user_id")
+  branchName     String              @map("branch_name")
+  roleInContract PartyRoleInContract @map("role_in_contract")
+  invitedAt      DateTime            @default(now()) @map("invited_at")
+  acceptedAt     DateTime?           @map("accepted_at")
+  status         PartyStatus         @default(pending)
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@unique([contractId, userId])
+  @@map("contract_parties")
+}
+
+model Clause {
+  id               String      @id @default(uuid())
+  contractId       String      @map("contract_id")
+  title            String
+  orderIndex       Int         @default(0) @map("order_index")
+  status           ClauseStatus @default(untouched)
+  agreedAt         DateTime?   @map("agreed_at")
+  agreedByPartyIds String[]    @map("agreed_by_party_ids")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  contract    Contract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  versions    ClauseVersion[]
+  conflicts   Conflict[]
+  auditEvents AuditEvent[]
+  obligations Obligation[]
+  comments    Comment[]
+
+  @@map("clauses")
+}
+
+model ClauseVersion {
+  id               String    @id @default(uuid())
+  clauseId         String    @map("clause_id")
+  branchName       String    @map("branch_name")
+  versionNumber    Int       @map("version_number")
+  content          String
+  contentHash      String    @map("content_hash")
+  authorId         String    @map("author_id")
+  intentTag        IntentTag @map("intent_tag")
+  intentNote       String?   @map("intent_note")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  isOfflineCommit  Boolean   @default(false) @map("is_offline_commit")
+  offlineCreatedAt DateTime? @map("offline_created_at")
+  syncedAt         DateTime? @map("synced_at")
+
+  clause      Clause      @relation(fields: [clauseId], references: [id], onDelete: Cascade)
+  author      User        @relation(fields: [authorId], references: [id])
+  conflictsA  Conflict[]  @relation("ConflictVersionA")
+  conflictsB  Conflict[]  @relation("ConflictVersionB")
+  comments    Comment[]
+
+  @@unique([clauseId, branchName, versionNumber])
+  @@map("clause_versions")
+}
+
+model MergeRequest {
+  id          String             @id @default(uuid())
+  contractId  String             @map("contract_id")
+  title       String
+  fromBranch  String             @map("from_branch")
+  toBranch    String             @map("to_branch")
+  submittedBy String             @map("submitted_by")
+  status      MergeRequestStatus @default(open)
+  createdAt   DateTime           @default(now()) @map("created_at")
+  resolvedAt  DateTime?          @map("resolved_at")
+
+  contract  Contract   @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  submitter User       @relation("MergeRequestSubmitter", fields: [submittedBy], references: [id])
+  conflicts Conflict[]
+
+  @@map("merge_requests")
+}
+
+model Conflict {
+  id               String         @id @default(uuid())
+  mergeRequestId   String         @map("merge_request_id")
+  clauseId         String         @map("clause_id")
+  versionAId       String         @map("version_a_id")
+  versionBId       String         @map("version_b_id")
+  aiSuggestion     String?        @map("ai_suggestion")
+  resolutionType   ResolutionType @default(unresolved) @map("resolution_type")
+  resolutionContent String?       @map("resolution_content")
+  resolvedBy       String?        @map("resolved_by")
+  resolvedAt       DateTime?      @map("resolved_at")
+  status           ConflictStatus @default(open)
+
+  mergeRequest MergeRequest  @relation(fields: [mergeRequestId], references: [id], onDelete: Cascade)
+  clause       Clause        @relation(fields: [clauseId], references: [id])
+  versionA     ClauseVersion @relation("ConflictVersionA", fields: [versionAId], references: [id])
+  versionB     ClauseVersion @relation("ConflictVersionB", fields: [versionBId], references: [id])
+  resolver     User?         @relation("ConflictResolver", fields: [resolvedBy], references: [id])
+
+  @@map("conflicts")
+}
+
+model AuditEvent {
+  id           String         @id @default(uuid())
+  contractId   String         @map("contract_id")
+  clauseId     String?        @map("clause_id")
+  actorId      String         @map("actor_id")
+  eventType    AuditEventType @map("event_type")
+  description  String
+  metadata     Json           @default("{}")
+  eventHash    String         @map("event_hash")
+  previousHash String?        @map("previous_hash")
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  clause   Clause?  @relation(fields: [clauseId], references: [id])
+  actor    User     @relation(fields: [actorId], references: [id])
+
+  @@map("audit_events")
+}
+
+model Obligation {
+  id                  String           @id @default(uuid())
+  contractId          String           @map("contract_id")
+  clauseId            String?          @map("clause_id")
+  description         String
+  responsiblePartyId  String?          @map("responsible_party_id")
+  dueDate             DateTime?        @map("due_date") @db.Date
+  status              ObligationStatus @default(upcoming)
+  isManual            Boolean          @default(false) @map("is_manual")
+  completedAt         DateTime?        @map("completed_at")
+  completedBy         String?          @map("completed_by")
+  createdAt           DateTime         @default(now()) @map("created_at")
+
+  contract          Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  clause            Clause?  @relation(fields: [clauseId], references: [id])
+  responsibleParty  User?    @relation("ObligationParty", fields: [responsiblePartyId], references: [id])
+  completedByUser   User?    @relation("ObligationCompleter", fields: [completedBy], references: [id])
+
+  @@map("obligations")
+}
+
+model Comment {
+  id              String    @id @default(uuid())
+  clauseId        String    @map("clause_id")
+  clauseVersionId String    @map("clause_version_id")
+  authorId        String    @map("author_id")
+  parentCommentId String?   @map("parent_comment_id")
+  content         String
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  clause        Clause        @relation(fields: [clauseId], references: [id], onDelete: Cascade)
+  clauseVersion ClauseVersion @relation(fields: [clauseVersionId], references: [id])
+  author        User          @relation(fields: [authorId], references: [id])
+  parent        Comment?      @relation("CommentThread", fields: [parentCommentId], references: [id])
+  replies       Comment[]     @relation("CommentThread")
+
+  @@map("comments")
+}
