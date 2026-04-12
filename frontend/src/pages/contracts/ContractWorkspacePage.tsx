@@ -184,9 +184,10 @@ export function ContractWorkspacePage() {
     setIsDirty(false)
     try {
       await contractService.switchBranch(id!, newBranch)
-      qc.invalidateQueries({ queryKey: ['contract', id] })
     } catch (err: any) {
       if (isOnline) addToast({ type: 'error', message: err.response?.data?.error || 'Failed to switch branch on backend' })
+    } finally {
+      qc.invalidateQueries({ queryKey: ['contract', id] })
     }
   }
 
@@ -381,10 +382,6 @@ export function ContractWorkspacePage() {
       localStorage.setItem(`lexsync_active_branch_${id}`, newBranch)
       rememberContractBranch(id!, newBranch)
       addToast({ type: 'success', message: 'Switched to new branch' })
-      qc.invalidateQueries({ queryKey: ['contract', id] })
-      if (activeClauseId) {
-        await qc.refetchQueries({ queryKey: ['versions', activeClauseId, newBranch] })
-      }
     } catch (err: any) {
       if (!isOnline) {
         setActiveBranch(newBranch)
@@ -393,6 +390,11 @@ export function ContractWorkspacePage() {
         addToast({ type: 'info', message: 'Working offline on new branch' })
       } else {
         addToast({ type: 'error', message: err.response?.data?.error || 'Failed to create branch' })
+      }
+    } finally {
+      qc.invalidateQueries({ queryKey: ['contract', id] })
+      if (activeClauseId) {
+        qc.refetchQueries({ queryKey: ['versions', activeClauseId, newBranch] })
       }
     }
   }

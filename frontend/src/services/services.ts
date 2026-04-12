@@ -518,8 +518,6 @@ async function getContractFromLocalStores(contractId: string): Promise<any | nul
 }
 
 async function finalizeContractWithOfflineQueue(id: string, contract: any) {
-  await cacheContractsLocally([contract])
-  await cacheClausesLocally(id, contract.clauses || [])
   const currentUserId = useAuthStore.getState().user?.id
   const savedBranch =
     typeof window !== 'undefined' ? window.localStorage.getItem(`lexsync_active_branch_${id}`) : null
@@ -531,7 +529,9 @@ async function finalizeContractWithOfflineQueue(id: string, contract: any) {
     ''
 
   const deletedIds = await getOfflineDeletedClauseIds(id, activeBranch)
-  const baseClauses = (contract.clauses || []).filter((c: any) => c?.id && !deletedIds.has(c.id))
+  // Exclude clauses that were added offline to prevent duplicating them or leaking them across branches
+  const cleanBaseClauses = (contract.clauses || []).filter((c: any) => c?.id && !c.isOfflineOnly)
+  const baseClauses = cleanBaseClauses.filter((c: any) => !deletedIds.has(c.id))
   const offlineClauses = await getPendingOfflineClauses(id, activeBranch, baseClauses)
   const persistedBranches = readPersistedContractBranches(id)
   const availableBranches = Array.from(
@@ -834,7 +834,10 @@ export const contractService = {
   async get(id: string) {
     try {
       const res = await api.get(`/contracts/${id}`)
-      return await finalizeContractWithOfflineQueue(id, res.data.data)
+      const pureServerData = res.data.data
+      await cacheContractsLocally([pureServerData])
+      await cacheClausesLocally(id, pureServerData.clauses || [])
+      return await finalizeContractWithOfflineQueue(id, pureServerData)
     } catch (err) {
       const stale = queryClient.getQueryData<any>(['contract', id])
       if (stale?.id === id) {

@@ -391,9 +391,7 @@ contractRouter.post('/:id/branch', requireContractAccess, async (req: AuthReques
       }
     }
 
-    if (!branchHasHistory) {
-      await cloneBranchSnapshot(req.params.id, myParty.branchName, new_branch, req.user!.id);
-    }
+    await cloneBranchSnapshot(req.params.id, myParty.branchName, new_branch, req.user!.id);
 
     const updated = await prisma.contractParty.update({
       where: { id: myParty.id },

@@ -248,7 +248,7 @@ export function SyncPage() {
             <p className="font-sans text-sm font-semibold text-text-primary">Operation Queue</p>
           </div>
           <div className="divide-y divide-border">
-            {queue.map((op) => {
+            {[...queue].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map((op) => {
               const details = getOperationDetails(op, cachedContracts, cachedClauses)
 
               return (

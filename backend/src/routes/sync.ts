@@ -18,13 +18,12 @@ syncRouter.post('/push', async (req: AuthRequest, res, next) => {
     const collisions: any[] = [];
     const tempClauseIdMap = new Map<string, string>();
 
-    // New branch + offline clause_create: seed heads from the party's server branch (same as
-    // online branch switch). If we did this before clause_version_create-only batches, cloned
-    // version ids would not match offline base_version_id and would false-trigger collisions.
+    // New branch + offline clause_create / version_create: seed heads from the party's server branch.
+    // Handling base_version_id mismatch caused by cloning is done inside the clause_version_create check.
     const createBranchKeys = new Set<string>();
     for (const op of body.operations) {
       const b = (op.branch_name || '').trim();
-      if (op.operation_type === 'clause_create' && op.contract_id && b) {
+      if ((op.operation_type === 'clause_create' || op.operation_type === 'clause_version_create' || op.operation_type === 'clause_delete') && op.contract_id && b) {
         createBranchKeys.add(`${op.contract_id}::${b}`);
       }
     }
@@ -108,9 +107,23 @@ syncRouter.post('/push', async (req: AuthRequest, res, next) => {
           });
 
           if (latestVersion && payload.base_version_id && latestVersion.id !== payload.base_version_id) {
-            // Collision detected
-            collisions.push({ operation_id: op.id, conflict_version: latestVersion });
-            continue;
+            let isClonedBase = false;
+            
+            if (latestVersion.versionNumber === 1) {
+               // Check if the offline base_version_id is actually the branch source we just cloned
+               const offlineBaseVersion = await prisma.clauseVersion.findUnique({
+                 where: { id: payload.base_version_id }
+               });
+               if (offlineBaseVersion && offlineBaseVersion.contentHash === latestVersion.contentHash) {
+                   isClonedBase = true;
+               }
+            }
+
+            if (!isClonedBase) {
+              // Collision detected
+              collisions.push({ operation_id: op.id, conflict_version: latestVersion });
+              continue;
+            }
           }
 
           const versionNumber = (latestVersion?.versionNumber ?? 0) + 1;
