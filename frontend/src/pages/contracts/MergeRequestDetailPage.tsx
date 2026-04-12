@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Loader2, Sparkles, Check, ChevronDown, ChevronUp, XCircle } from 'lucide-react'
+import { ArrowLeft, Loader2, Check, ChevronDown, ChevronUp, XCircle } from 'lucide-react'
 import { diffWords } from 'diff'
-import { mergeRequestService, aiService, contractService } from '../../services/services'
+import { mergeRequestService, contractService } from '../../services/services'
 import { useUIStore } from '../../stores/uiStore'
 import { useConflictStore } from '../../stores/conflictStore'
 import { ClauseEditor } from '../../components/clause/ClauseEditor'
@@ -16,7 +16,6 @@ export function MergeRequestDetailPage() {
   const { resolveConflict } = useConflictStore()
   const qc = useQueryClient()
   const [expandedConflict, setExpandedConflict] = useState<string | null>(null)
-  const [loadingAI, setLoadingAI] = useState<string | null>(null)
   const [resolutions, setResolutions] = useState<Record<string, { type: string; content: string }>>({})
 
   const { data: mr, isLoading } = useQuery({
@@ -32,18 +31,16 @@ export function MergeRequestDetailPage() {
   function renderInlineDiff(
     contentA: string | undefined,
     contentB: string | undefined,
-    fromBranch: string,
-    toBranch: string
   ) {
     if (!contentA || !contentB) return null
 
     const cleanHTML = (html: string) =>
       html
-        .replace(/<p[^>]*>/gi, '\n')
-        .replace(/<\/p>/gi, '\n')
-        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<p[^>]*>/gi, ' ')
+        .replace(/<\/p>/gi, ' ')
+        .replace(/<br\s*\/?>/gi, ' ')
         .replace(/<[^>]+>/g, '')
-        .replace(/\n{2,}/g, '\n')
+        .replace(/\s+/g, ' ')
         .trim()
 
     const normalize = (text: string) =>
@@ -53,65 +50,81 @@ export function MergeRequestDetailPage() {
         .replace(/\s+/g, ' ')
         .trim()
 
-    const paragraphsA = cleanHTML(contentA).split(/\n+/)
-    const paragraphsB = cleanHTML(contentB).split(/\n+/)
-    const maxLen = Math.max(paragraphsA.length, paragraphsB.length)
+    const textA = normalize(cleanHTML(contentA)) // source (from branch)
+    const textB = normalize(cleanHTML(contentB)) // target (to branch)
 
-    const elements: any[] = []
+    // Similarity check: if texts are very different, word-diff produces noise.
+    // Use a simple token overlap ratio to decide.
+    const wordsA = new Set(textA.toLowerCase().split(/\s+/))
+    const wordsB = new Set(textB.toLowerCase().split(/\s+/))
+    const intersection = [...wordsA].filter(w => wordsB.has(w)).length
+    const similarity = intersection / Math.max(wordsA.size, wordsB.size)
 
-    for (let i = 0; i < maxLen; i++) {
-      const sourceLine = paragraphsA[i] || ''
-      const targetLine = paragraphsB[i] || ''
+    // If similarity < 40%, the versions are too different for word-diff to be meaningful.
+    // Show as full replacement: B struck out, A added.
+    if (similarity < 0.4) {
+      return (
+        <div className="leading-relaxed space-y-2">
+          <div>
+            <span className="whitespace-pre-wrap bg-red-100 text-red-800 line-through">
+              {textB}
+            </span>
+          </div>
+          <div>
+            <span className="whitespace-pre-wrap bg-green-100 text-green-800">
+              {textA}
+            </span>
+          </div>
+        </div>
+      )
+    }
 
-      let lineElement = null
+    // Texts are similar enough — do a proper word-level diff.
+    // diffWords(old, new): old = B (target), new = A (source)
+    // removed = leaving B, added = coming from A
+    const paragraphsA = textA.split(/(?<=\.) (?=[A-Z])/)
+    const paragraphsB = textB.split(/(?<=\.) (?=[A-Z])/)
 
-      // Inline diff should show what changes on the target branch after merging the source branch into it.
-      // So target-only text is removed, and source-only text is added.
-      if (!sourceLine) {
-        lineElement = (
-          <span className="whitespace-pre-wrap bg-red-100 text-red-800 line-through">
-            {targetLine}
-          </span>
-        )
-      } else if (!targetLine) {
-        lineElement = (
-          <span className="whitespace-pre-wrap bg-green-100 text-green-800">
-            {sourceLine}
-          </span>
-        )
-      } else {
-        const changes = diffWords(normalize(targetLine), normalize(sourceLine))
-
-        lineElement = (
-          <span>
-            {changes.map((part: any, idx: number) => {
-              if (part.added) {
-                return (
-                  <span key={idx} className="whitespace-pre-wrap bg-green-100 text-green-800">
-                    {part.value}
-                  </span>
-                )
-              }
-              if (part.removed) {
-                return (
-                  <span key={idx} className="whitespace-pre-wrap bg-red-100 text-red-800 line-through">
-                    {part.value}
-                  </span>
-                )
-              }
+    if (paragraphsA.length !== paragraphsB.length) {
+      // Flat word diff across full text
+      const changes = diffWords(textB, textA)
+      return (
+        <div className="leading-relaxed">
+          {changes.map((part: any, idx: number) => {
+            if (part.added) {
               return (
-                <span key={idx} className="whitespace-pre-wrap">
+                <span key={idx} className="whitespace-pre-wrap bg-green-100 text-green-800">
                   {part.value}
                 </span>
               )
-            })}
-          </span>
-        )
-      }
-
-      elements.push(<div key={`line-${i}`} className="min-h-[1.5em]">{lineElement}</div>)
+            }
+            if (part.removed) {
+              return (
+                <span key={idx} className="whitespace-pre-wrap bg-red-100 text-red-800 line-through">
+                  {part.value}
+                </span>
+              )
+            }
+            return <span key={idx} className="whitespace-pre-wrap">{part.value}</span>
+          })}
+        </div>
+      )
     }
 
+    // Same paragraph count: paragraph-aligned word diff
+    const elements: any[] = []
+    for (let i = 0; i < paragraphsA.length; i++) {
+      const changes = diffWords(paragraphsB[i] || '', paragraphsA[i] || '')
+      elements.push(
+        <div key={i} className="min-h-[1.5em]">
+          {changes.map((part: any, idx: number) => {
+            if (part.added) return <span key={idx} className="whitespace-pre-wrap bg-green-100 text-green-800">{part.value}</span>
+            if (part.removed) return <span key={idx} className="whitespace-pre-wrap bg-red-100 text-red-800 line-through">{part.value}</span>
+            return <span key={idx} className="whitespace-pre-wrap">{part.value}</span>
+          })}
+        </div>
+      )
+    }
     return <div className="space-y-2">{elements}</div>
   }
 
@@ -119,23 +132,10 @@ export function MergeRequestDetailPage() {
     let content = ''
     if (type === 'accept_a') content = conflict.versionA?.content
     else if (type === 'accept_b') content = conflict.versionB?.content
-    else if (type === 'ai_suggestion') {
-      try { content = JSON.parse(conflict.aiSuggestion).suggested_clause } catch { content = conflict.aiSuggestion }
-    } else if (type === 'custom') {
+    else if (type === 'custom') {
       content = conflict.versionA?.content || '<p></p>'
     }
     setResolutions(r => ({ ...r, [conflict.id]: { type, content } }))
-  }
-
-  async function handleGetAISuggestion(conflictId: string) {
-    setLoadingAI(conflictId)
-    try {
-      await aiService.conflictSuggestion(conflictId)
-      addToast({ type: 'success', message: 'AI suggestion ready' })
-      qc.invalidateQueries({ queryKey: ['merge-request', id, mrId] })
-    } catch {
-      addToast({ type: 'error', message: 'AI suggestion failed' })
-    } finally { setLoadingAI(null) }
   }
 
   async function handleResolve(conflictId: string) {
@@ -191,13 +191,13 @@ export function MergeRequestDetailPage() {
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-3">
         <div className="flex min-w-0 items-start gap-3">
-        <Link to={`/contracts/${id}/merge-requests`} className="mt-1 flex shrink-0 items-center gap-1.5 font-sans text-sm text-text-secondary hover:text-text-primary"><ArrowLeft className="w-4 h-4" /></Link>
-        <div className="min-w-0">
-          <h1 className="font-serif text-xl font-semibold text-text-primary sm:text-2xl">{mr.title}</h1>
-          <p className="mt-0.5 font-sans text-sm text-text-secondary">
-            {mr.fromBranch} → {mr.toBranch} · <span className="capitalize">{mr.status?.replace(/_/g, ' ')}</span>
-          </p>
-        </div>
+          <Link to={`/contracts/${id}/merge-requests`} className="mt-1 flex shrink-0 items-center gap-1.5 font-sans text-sm text-text-secondary hover:text-text-primary"><ArrowLeft className="w-4 h-4" /></Link>
+          <div className="min-w-0">
+            <h1 className="font-serif text-xl font-semibold text-text-primary sm:text-2xl">{mr.title}</h1>
+            <p className="mt-0.5 font-sans text-sm text-text-secondary">
+              {mr.fromBranch} → {mr.toBranch} · <span className="capitalize">{mr.status?.replace(/_/g, ' ')}</span>
+            </p>
+          </div>
         </div>
         {canModerateMr && (
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
@@ -271,26 +271,12 @@ export function MergeRequestDetailPage() {
 
                   {conflict.status === 'open' && (
                     <>
-                      {/* AI Suggestion */}
-                      <button onClick={() => handleGetAISuggestion(conflict.id)} disabled={loadingAI === conflict.id} className="flex items-center gap-2 text-primary border border-primary/30 font-sans text-xs font-medium px-3 py-2 rounded hover:bg-primary/5 transition-colors">
-                        {loadingAI === conflict.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                        Get AI Suggestion
-                      </button>
-
-                      {conflict.aiSuggestion && (
-                        <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg">
-                          <p className="font-sans text-xs font-semibold text-primary mb-2">AI Suggested Compromise</p>
-                          <div className="tiptap-content text-sm" dangerouslySetInnerHTML={{ __html: (() => { try { return JSON.parse(conflict.aiSuggestion).suggested_clause } catch { return conflict.aiSuggestion } })() }} />
-                        </div>
-                      )}
-
                       {/* Resolution options */}
                       <div className="space-y-3">
                         <p className="font-sans text-xs font-semibold text-text-secondary">Choose Resolution</p>
                         {[
                           { type: 'accept_a', label: `Accept ${mr.fromBranch} version` },
                           { type: 'accept_b', label: `Accept ${mr.toBranch} version` },
-                          ...(conflict.aiSuggestion ? [{ type: 'ai_suggestion', label: 'Use AI suggestion' }] : []),
                           { type: 'custom', label: 'Custom manual merge' },
                         ].map(opt => (
                           <div key={opt.type}>

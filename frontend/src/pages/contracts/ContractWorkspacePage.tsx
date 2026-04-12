@@ -46,11 +46,10 @@ export function ContractWorkspacePage() {
   const [branchNamesFromDexieQueue, setBranchNamesFromDexieQueue] = useState<string[]>([])
 
   const { data: contract, isLoading, isError, error } = useQuery({
-    // Branch-aware cache: prevents offline create/delete from appearing on other branches
-    // (each branch gets its own derived snapshot while offline).
     queryKey: ['contract', id, activeBranch || ''],
     queryFn: () => contractService.get(id!),
     enabled: !!id,
+    networkMode: 'always',   // ← run queryFn even when browser is offline
   })
 
   const { data: branchVersions, isFetched: versionsFetched } = useQuery({
@@ -63,27 +62,27 @@ export function ContractWorkspacePage() {
   useEffect(() => {
     if (!id) return
     let cancelled = false
-    ;(async () => {
-      try {
-        const ops = await db.offline_queue
-          .filter(
-            (op: { contract_id?: string; status?: string }) =>
-              op.contract_id === id &&
-              ['pending', 'failed', 'syncing', 'collision'].includes(String(op.status))
-          )
-          .toArray()
-        const names = [
-          ...new Set(
-            ops
-              .map((o) => (typeof o.branch_name === 'string' ? o.branch_name.trim() : ''))
-              .filter(Boolean)
-          ),
-        ]
-        if (!cancelled) setBranchNamesFromDexieQueue(names)
-      } catch {
-        if (!cancelled) setBranchNamesFromDexieQueue([])
-      }
-    })()
+      ; (async () => {
+        try {
+          const ops = await db.offline_queue
+            .filter(
+              (op: { contract_id?: string; status?: string }) =>
+                op.contract_id === id &&
+                ['pending', 'failed', 'syncing', 'collision'].includes(String(op.status))
+            )
+            .toArray()
+          const names = [
+            ...new Set(
+              ops
+                .map((o) => (typeof o.branch_name === 'string' ? o.branch_name.trim() : ''))
+                .filter(Boolean)
+            ),
+          ]
+          if (!cancelled) setBranchNamesFromDexieQueue(names)
+        } catch {
+          if (!cancelled) setBranchNamesFromDexieQueue([])
+        }
+      })()
     return () => {
       cancelled = true
     }
@@ -184,6 +183,17 @@ export function ContractWorkspacePage() {
     setIntentTag(null)
     setIntentNote('')
     setIsDirty(false)
+
+    // Pre-seed the new branch's cache from the current snapshot so the UI
+    // never flashes "Contract not found" while the queryFn runs offline.
+    const existingSnapshot =
+      qc.getQueryData<any>(['contract', id, newBranch]) ||
+      qc.getQueryData<any>(['contract', id, '']) ||
+      qc.getQueryData<any>(['contract', id])
+    if (existingSnapshot) {
+      qc.setQueryData(['contract', id, newBranch], existingSnapshot)
+    }
+
     try {
       await contractService.switchBranch(id!, newBranch)
     } catch (err: any) {
@@ -384,6 +394,21 @@ export function ContractWorkspacePage() {
     const name = window.prompt('Enter new branch name:')
     if (!name || !name.trim()) return
     const newBranch = name.trim()
+    if (!isOnline) {
+      setActiveBranch(newBranch)
+      localStorage.setItem(`lexsync_active_branch_${id}`, newBranch)
+      rememberContractBranch(id!, newBranch)
+      addToast({ type: 'info', message: 'Working offline on new branch' })
+
+      qc.invalidateQueries({ queryKey: ['contract', id] })
+      qc.invalidateQueries({ queryKey: ['contract', id, newBranch] })
+      qc.refetchQueries({ queryKey: ['contract', id, newBranch] })
+      if (activeClauseId) {
+        qc.refetchQueries({ queryKey: ['versions', activeClauseId, newBranch] })
+      }
+      return
+    }
+
     try {
       await contractService.switchBranch(id!, newBranch)
       setActiveBranch(newBranch)
@@ -391,14 +416,7 @@ export function ContractWorkspacePage() {
       rememberContractBranch(id!, newBranch)
       addToast({ type: 'success', message: 'Switched to new branch' })
     } catch (err: any) {
-      if (!isOnline) {
-        setActiveBranch(newBranch)
-        localStorage.setItem(`lexsync_active_branch_${id}`, newBranch)
-        rememberContractBranch(id!, newBranch)
-        addToast({ type: 'info', message: 'Working offline on new branch' })
-      } else {
-        addToast({ type: 'error', message: err.response?.data?.error || 'Failed to create branch' })
-      }
+      addToast({ type: 'error', message: err.response?.data?.error || 'Failed to create branch' })
     } finally {
       qc.invalidateQueries({ queryKey: ['contract', id] })
       qc.invalidateQueries({ queryKey: ['contract', id, newBranch] })
@@ -486,23 +504,23 @@ export function ContractWorkspacePage() {
         {/* Contract toolbar */}
         <div className="flex shrink-0 flex-col gap-3 border-b border-border bg-surface px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-          <Link to={`/contracts/${id}/merge-requests`} className="flex items-center gap-1.5 font-sans text-xs text-text-secondary hover:text-primary border border-border px-3 py-1.5 rounded transition-colors">
-            <GitMerge className="w-3.5 h-3.5" /> Merge Requests
-          </Link>
-          <Link to={`/contracts/${id}/audit`} className="flex items-center gap-1.5 font-sans text-xs text-text-secondary hover:text-primary border border-border px-3 py-1.5 rounded transition-colors">
-            <Shield className="w-3.5 h-3.5" /> Audit Trail
-          </Link>
-          <Link to={`/contracts/${id}/obligations`} className="flex items-center gap-1.5 font-sans text-xs text-text-secondary hover:text-primary border border-border px-3 py-1.5 rounded transition-colors">
-            <Calendar className="w-3.5 h-3.5" /> Obligations
-          </Link>
-          <button
-            onClick={() => activeClauseId && setShowVersionHistory(true)}
-            disabled={!activeClauseId}
-            className="flex items-center gap-1.5 font-sans text-xs text-text-secondary hover:text-primary border border-border px-3 py-1.5 rounded transition-colors disabled:opacity-50 disabled:hover:text-text-secondary"
-            title={activeClauseId ? 'View version history for the selected clause' : 'Select a clause to view version history'}
-          >
-            <History className="w-3.5 h-3.5" /> Version History
-          </button>
+            <Link to={`/contracts/${id}/merge-requests`} className="flex items-center gap-1.5 font-sans text-xs text-text-secondary hover:text-primary border border-border px-3 py-1.5 rounded transition-colors">
+              <GitMerge className="w-3.5 h-3.5" /> Merge Requests
+            </Link>
+            <Link to={`/contracts/${id}/audit`} className="flex items-center gap-1.5 font-sans text-xs text-text-secondary hover:text-primary border border-border px-3 py-1.5 rounded transition-colors">
+              <Shield className="w-3.5 h-3.5" /> Audit Trail
+            </Link>
+            <Link to={`/contracts/${id}/obligations`} className="flex items-center gap-1.5 font-sans text-xs text-text-secondary hover:text-primary border border-border px-3 py-1.5 rounded transition-colors">
+              <Calendar className="w-3.5 h-3.5" /> Obligations
+            </Link>
+            <button
+              onClick={() => activeClauseId && setShowVersionHistory(true)}
+              disabled={!activeClauseId}
+              className="flex items-center gap-1.5 font-sans text-xs text-text-secondary hover:text-primary border border-border px-3 py-1.5 rounded transition-colors disabled:opacity-50 disabled:hover:text-text-secondary"
+              title={activeClauseId ? 'View version history for the selected clause' : 'Select a clause to view version history'}
+            >
+              <History className="w-3.5 h-3.5" /> Version History
+            </button>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             <div className="flex items-center border border-border rounded overflow-hidden mr-2">
@@ -614,13 +632,10 @@ export function ContractWorkspacePage() {
                   await handleClauseDrop(clause.id, index)
                 }}
                 onDragEnd={clearClauseDragState}
-                className={`group px-4 py-3 flex items-center gap-3 hover:bg-bg transition-colors border-transparent ${
-                  isOnline ? 'cursor-grab active:cursor-grabbing' : ''
-                } ${
-                  activeClauseId === clause.id ? 'bg-primary/5 border-r-2 border-primary' : ''
-                } ${draggedClauseId === clause.id ? 'opacity-50' : ''} ${
-                  showDropBefore ? 'border-t-2 border-t-primary' : ''
-                } ${showDropAfter ? 'border-b-2 border-b-primary' : ''}`}
+                className={`group px-4 py-3 flex items-center gap-3 hover:bg-bg transition-colors border-transparent ${isOnline ? 'cursor-grab active:cursor-grabbing' : ''
+                  } ${activeClauseId === clause.id ? 'bg-primary/5 border-r-2 border-primary' : ''
+                  } ${draggedClauseId === clause.id ? 'opacity-50' : ''} ${showDropBefore ? 'border-t-2 border-t-primary' : ''
+                  } ${showDropAfter ? 'border-b-2 border-b-primary' : ''}`}
               >
                 <button
                   onClick={() => handleClauseSelect(clause)}
